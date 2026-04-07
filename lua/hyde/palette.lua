@@ -1,40 +1,6 @@
 ---@class HydePalette
 local M = {}
 
-local defaults = {
-	foreground = "#a9b1d6",
-	background = "#24283b",
-	selection_foreground = "none",
-	selection_background = "#28344a",
-	cursor = "#c0caf5",
-	cursor_text_color = "#1a1b26",
-	url_color = "#9ece6a",
-	active_border_color = "#3d59a1",
-	inactive_border_color = "#101014",
-	bell_border_color = "#e0af68",
-	active_tab_foreground = "#3d59a1",
-	active_tab_background = "#16161e",
-	inactive_tab_foreground = "#787c99",
-	inactive_tab_background = "#16161e",
-	tab_bar_background = "#101014",
-	color0 = "#414868",
-	color1 = "#f7768e",
-	color2 = "#73daca",
-	color3 = "#e0af68",
-	color4 = "#7aa2f7",
-	color5 = "#bb9af7",
-	color6 = "#7dcfff",
-	color7 = "#c0caf5",
-	color8 = "#414868",
-	color9 = "#f7768e",
-	color10 = "#73daca",
-	color11 = "#e0af68",
-	color12 = "#7aa2f7",
-	color13 = "#bb9af7",
-	color14 = "#7dcfff",
-	color15 = "#c0caf5",
-}
-
 ---@param value string|nil
 ---@return string|nil
 local function normalize(value)
@@ -55,7 +21,7 @@ local function normalize(value)
 end
 
 local function load_palette_file(path)
-	local palette = vim.deepcopy(defaults)
+	local palette = {}
 	local handle = io.open(path, "r")
 	if not handle then
 		return palette
@@ -63,7 +29,7 @@ local function load_palette_file(path)
 
 	for line in handle:lines() do
 		local key, value = line:match("^%s*([%w_]+)%s+(#?[%w]+)")
-		if key and (defaults[key] ~= nil or key:match("^color%d+$")) then
+		if key then
 			local normalized = normalize(value)
 			if normalized then
 				palette[key] = normalized
@@ -94,32 +60,45 @@ end
 function M.apply_tokyonight(colors)
 	local k = M.load_kitty_palette()
 
+	local function resolve_tab_fallback()
+		local selection = k.selection_background
+		if selection and selection ~= k.foreground and selection ~= k.background then
+			return selection
+		end
+		return k.color0
+	end
+
+	local has_tab_colors = k.active_tab_background and k.inactive_tab_foreground
+	local tab_fallback = resolve_tab_fallback()
+	local tab_active_bg = has_tab_colors and k.active_tab_background or tab_fallback
+	local tab_inactive_fg = has_tab_colors and k.inactive_tab_foreground or tab_fallback
+
 	colors.bg = k.background
 	colors.bg_dark = k.background
-	colors.bg_dark1 = k.inactive_border_color
+	colors.bg_dark1 = tab_active_bg
 	colors.bg_float = k.background
-	colors.bg_highlight = k.color8
+	colors.bg_highlight = tab_fallback
 	colors.bg_popup = k.background
-	colors.bg_search = k.active_border_color
+	colors.bg_search = tab_fallback
 	colors.bg_sidebar = k.background
-	colors.bg_statusline = k.tab_bar_background
-	colors.bg_visual = k.color8
+	colors.bg_statusline = k.background
+	colors.bg_visual = tab_fallback
 
 	colors.black = k.color0
 	colors.blue = k.color4
-	colors.blue0 = k.active_border_color
+	colors.blue0 = k.color4
 	colors.blue1 = k.color6
-	colors.blue2 = k.color12
+	colors.blue2 = k.color14
 	colors.blue5 = k.color12
 	colors.blue6 = k.color14
-	colors.blue7 = k.inactive_tab_foreground
+	colors.blue7 = k.color8
 
-	colors.border = k.inactive_border_color
-	colors.border_highlight = k.active_border_color
-	colors.comment = k.inactive_tab_foreground
-	colors.cyan = k.color6
+	colors.border = k.color8
+	colors.border_highlight = k.color4
+	colors.comment = k.color8
+	colors.cyan = k.color12
 	colors.dark3 = k.color8
-	colors.dark5 = k.inactive_tab_foreground
+	colors.dark5 = k.color7
 
 	colors.diff = {
 		add = k.color2,
@@ -130,7 +109,7 @@ function M.apply_tokyonight(colors)
 
 	colors.error = k.color1
 	colors.fg = k.foreground
-	colors.fg_dark = k.inactive_tab_foreground
+	colors.fg_dark = tab_inactive_fg
 	colors.fg_float = k.foreground
 	colors.fg_gutter = k.color8
 	colors.fg_sidebar = k.foreground
@@ -144,24 +123,24 @@ function M.apply_tokyonight(colors)
 
 	colors.green = k.color2
 	colors.green1 = k.color10
-	colors.green2 = k.color2
-	colors.hint = k.color6
-	colors.info = k.color4
+	colors.green2 = k.color6
+	colors.hint = k.color14
+	colors.info = k.color12
 
 	colors.magenta = k.color5
 	colors.magenta2 = k.color13
 	colors.none = "NONE"
-	colors.orange = k.bell_border_color
+	colors.orange = k.color3
 	colors.purple = k.color13
 
 	colors.rainbow = {
 		k.color4,
-		k.color3,
-		k.color2,
 		k.color6,
+		k.color2,
+		k.color3,
+		k.color9,
 		k.color5,
 		k.color13,
-		k.bell_border_color,
 		k.color1,
 	}
 
@@ -241,3 +220,4 @@ function M.start_watcher()
 end
 
 return M
+
