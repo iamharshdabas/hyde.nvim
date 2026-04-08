@@ -1,104 +1,146 @@
 # hyde.nvim
 
-hyde.nvim is a Neovim plugin for [HyDE-Project/HyDE](https://github.com/HyDE-Project/HyDE).
+`hyde.nvim` keeps Neovim in sync with your [HyDE](https://github.com/hyde-project/hyde) setup. It reads your Kitty font and colors, feeds them into Tokyonight, and can handle the usual Neovide setup too.
 
-HyDE already does the hard part. When you switch themes, the desktop reacts. Kitty reacts. The rest of your setup reacts. Neovim was the one place that still needed manual work. This plugin fixes that gap.
+It also detects whether your Kitty background is effectively light or dark so Hyde can choose better Tokyonight fallback surfaces automatically.
 
-It keeps Neovim in sync with the same theme pipeline that powers the rest of the desktop. The color palette is read from the generated Kitty config, Tokyonight is updated from that palette, the GUI font is picked up from the same Hyde output, and Neovide gets the same opacity and cursor behavior every time.
+## Minimal Config
 
-## Why it exists
-
-This plugin solves a simple problem.
-
-You were already using HyDE to change the system theme. Other apps followed along automatically. Neovim did not. So every theme change still left one app behind.
-
-hyde.nvim removes that manual step. It makes Neovim react the same way the rest of the desktop does.
-
-## What it does
-
-The plugin stays small on purpose.
-
-It reads the generated font from Hyde and applies it as `guifont`. It loads the Kitty palette that Hyde writes out and maps it into Tokyonight. It keeps Neovide opacity, cursor trail, and cursor effect values in one place. It can also watch the theme file and reapply the palette when the desktop theme changes.
-
-## Setup
+Use this if you just want it working.
 
 ```lua
-require("hyde").setup({
-  font = {
-    enabled = true,
+return {
+  {
+    "iamharshdabas/hyde.nvim",
+    opts = {},
   },
-  neovide = {
-    enabled = true,
-    opacity = 0.9,
-    hide_mouse_when_typing = true,
-    cursor_trail_size = 0.8,
-    cursor_vfx_mode = "pixiedust",
-    enable_opacity_keymaps = true,
+  {
+    "folke/tokyonight.nvim",
+    lazy = false,
+    priority = 1000,
+    dependencies = { "hyde.nvim" },
+    config = function()
+      require("hyde").setup_tokyonight()
+    end,
   },
-  theme_watcher = true,
-})
+}
 ```
 
-If you wire Tokyonight yourself, Hyde still gives you the defaults it expects.
+`setup_tokyonight()` does the usual setup for you:
+
+- applies `guifont`
+- applies Neovide globals and keymaps when `vim.g.neovide` is set
+- builds the Tokyonight config from your Hyde opts
+- loads `tokyonight`
+- starts the theme watcher
+
+## Full Config
+
+Use this if you want to control the Tokyonight setup yourself.
 
 ```lua
-local hyde = require("hyde")
+return {
+  {
+    "iamharshdabas/hyde.nvim",
+    opts = {
+      font = {
+        enabled = true, -- Let Hyde build `guifont`.
+        fallback = {
+          family = "CaskaydiaCove Nerd Font Mono", -- Used when Kitty does not provide a font family.
+          size = 12, -- Used when Kitty does not provide a font size.
+        },
+        hyde = {
+          enabled = true, -- Read font values from Kitty.
+          file_path = {
+            "~/.config/kitty/theme.conf", -- Theme-level font overrides.
+            "~/.config/kitty/hyde.conf", -- Hyde defaults.
+          },
+          family_key = "font_family", -- Kitty key for the font family.
+          size_key = "font_size", -- Kitty key for the font size.
+        },
+      },
+      palette = {
+        file_path = "~/.config/kitty/theme.conf", -- Kitty theme file for Tokyonight colors.
+        watcher = {
+          enabled = true, -- Watch the theme file for changes.
+          debounce = 100, -- Wait this long before reloading after a file event.
+          notify = true, -- Show theme change notifications when debug is on.
+        },
+      },
+      neovide = {
+        enabled = true, -- Apply Neovide settings when running in Neovide.
+        opacity = 0.9, -- Window opacity.
+        hide_mouse_when_typing = true, -- Hide the mouse while typing.
+        cursor_trail_size = 0.8, -- Cursor trail size.
+        cursor_vfx_mode = "pixiedust", -- Cursor effect.
+        opacity_keymaps = {
+          enabled = true, -- Enable opacity keymaps.
+          increase = "<C-A-i>", -- Increase opacity.
+          decrease = "<C-A-o>", -- Decrease opacity.
+          step = 0.05, -- Change per key press.
+          min = 0.0, -- Lowest opacity.
+          max = 1.0, -- Highest opacity.
+          target = "neovide_opacity", -- `vim.g` key to update.
+        },
+      },
+      tokyonight = {
+        style = "storm", -- Tokyonight variant.
+        transparent = true, -- Keep the main background transparent outside Neovide.
+        styles = {
+          sidebars = "transparent", -- Sidebar background style.
+          floats = "transparent", -- Float background style.
+        },
+      },
+      debug = {
+        enabled = false, -- Show Hyde notifications.
+      },
+    },
+  },
+  {
+    "folke/tokyonight.nvim",
+    lazy = false,
+    priority = 1000,
+    dependencies = { "hyde.nvim" },
+    opts = function()
+      return require("hyde").get_tokyonight_config()
+    end,
+    config = function(_, opts)
+      local hyde = require("hyde")
 
-require("tokyonight").setup(vim.tbl_deep_extend("force", hyde.tokyonight_opts({
-  neovide = vim.g.neovide or false,
-}), {
-  on_colors = function(colors)
-    hyde.palette.apply_tokyonight(colors)
-  end,
-}))
+      hyde.apply_guifont()
+
+      if vim.g.neovide then
+        hyde.apply_neovide()
+      end
+
+      require("tokyonight").setup(opts)
+      vim.cmd.colorscheme("tokyonight")
+
+      hyde.start_theme_watcher(nil, function()
+        hyde.apply_guifont()
+        require("tokyonight").setup(hyde.get_tokyonight_config())
+        vim.cmd.colorscheme("tokyonight")
+      end)
+    end,
+  },
+}
 ```
 
-## Defaults
-
-The defaults match the setup you already had.
-
-Font fallback is `CaskaydiaCove Nerd Font Mono` at size `12`.
-
-Neovide starts at opacity `0.9`, hides the mouse while typing, uses a cursor trail size of `0.8`, and keeps the `pixiedust` effect.
-
-Tokyonight starts in the storm style with transparent backgrounds, transparent sidebars, and transparent floats unless Neovide is active.
-
-## Configuration
-
-`font.enabled` decides whether Hyde applies `guifont`.
-
-`font.theme_env` points at the generated Hyde font file.
-
-`font.fallback` and `font.size` control the fallback GUI font.
-
-`neovide.enabled` decides whether Hyde applies Neovide globals.
-
-`neovide.opacity`, `neovide.hide_mouse_when_typing`, `neovide.cursor_trail_size`, and `neovide.cursor_vfx_mode` map directly to the Neovide settings you were already using.
-
-`neovide.enable_opacity_keymaps` adds `<C-A-i>` and `<C-A-o>` for quick opacity changes.
-
-`theme_watcher` turns on live updates when the Kitty theme file changes.
+That full setup is the same flow `setup_tokyonight()` uses internally. The difference is that here you can change any step.
 
 ## API
 
-`require("hyde").setup(opts)` merges your overrides with the plugin defaults and applies the selected behavior.
-
-`require("hyde").tokyonight_opts(context)` returns the Tokyonight options Hyde expects for the current mode.
-
-`require("hyde.palette").apply_tokyonight(colors)` maps the Kitty palette into Tokyonight.
-
-`require("hyde.font").get_guifont(opts)` builds the GUI font string from Hyde font settings.
-
-`require("hyde.neovide").setup(opts)` applies the Neovide globals and optional opacity keymaps.
-
-## Structure
-
-`hyde.config` owns the defaults and merge logic.
-
-`hyde.font` handles font discovery.
-
-`hyde.palette` loads the Kitty palette, applies it to Tokyonight, and watches the file for changes.
-
-`hyde.neovide` owns the Neovide settings.
-
-That is the whole point of the plugin. Keep Neovim on the same reactive theme path as the rest of HyDE.
+- `require("hyde").setup(opts)` stores your config and returns the merged result.
+- `require("hyde").get_guifont(opts)` returns the final `guifont` string or `nil`.
+- `require("hyde").apply_guifont(opts)` applies the resolved `guifont`.
+- `require("hyde").get_neovide_options(opts)` returns Neovide globals.
+- `require("hyde").get_neovide_opacity_keymaps(opts)` returns opacity keymap specs.
+- `require("hyde").apply_neovide(opts)` applies the Neovide globals and opacity keymaps.
+- `require("hyde").get_tokyonight_opts(opts, context)` returns the base Tokyonight options with Neovide handling.
+- `require("hyde").get_tokyonight_palette(opts)` returns the Tokyonight color overrides built from your Kitty theme.
+- `require("hyde").apply_tokyonight_palette(colors, opts)` applies those overrides to a Tokyonight colors table.
+- `require("hyde").get_tokyonight_config(opts, context)` returns the full Tokyonight config Hyde builds.
+- `require("hyde").apply_tokyonight(opts, context)` sets up and loads Tokyonight.
+- `require("hyde").start_theme_watcher(opts, callback)` watches the configured theme file and runs your callback when it changes.
+- `require("hyde").stop_theme_watcher()` stops the active watcher.
+- `require("hyde").setup_tokyonight(opts, context)` runs the common setup for you.
