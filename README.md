@@ -61,6 +61,10 @@ return {
       },
       palette = {
         file_path = "~/.config/kitty/theme.conf", -- Kitty theme file for Tokyonight colors.
+        lightness = {
+          enabled = true, -- Detect light palettes and derive darker fallback surfaces from the background.
+          reduction_percent = 12, -- Clamped to 0-100 before darkening the background.
+        },
         watcher = {
           enabled = true, -- Watch the theme file for changes.
           debounce = 100, -- Wait this long before reloading after a file event.
@@ -128,6 +132,14 @@ return {
 
 That full setup is the same flow `setup_tokyonight()` uses internally. The difference is that here you can change any step.
 
+## Light Mode
+
+When Hyde detects a light Kitty background:
+
+- `selection_background` becomes the tab-related fallback color
+- Hyde reduces the effective Tokyonight background using `palette.lightness.reduction_percent`
+- Tokyonight transparency is forced off so the light background stays readable
+
 ## API
 
 - `require("hyde").setup(opts)` stores your config and returns the merged result.
@@ -138,6 +150,7 @@ That full setup is the same flow `setup_tokyonight()` uses internally. The diffe
 - `require("hyde").apply_neovide(opts)` applies the Neovide globals and opacity keymaps.
 - `require("hyde").get_tokyonight_opts(opts, context)` returns the base Tokyonight options with Neovide handling.
 - `require("hyde").get_tokyonight_palette(opts)` returns the Tokyonight color overrides built from your Kitty theme.
+- `require("hyde").is_light_mode(opts)` returns `true` when Hyde detects a light Kitty background.
 - `require("hyde").apply_tokyonight_palette(colors, opts)` applies those overrides to a Tokyonight colors table.
 - `require("hyde").get_tokyonight_config(opts, context)` returns the full Tokyonight config Hyde builds.
 - `require("hyde").apply_tokyonight(opts, context)` sets up and loads Tokyonight.

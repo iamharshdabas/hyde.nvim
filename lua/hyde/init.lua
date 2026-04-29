@@ -59,12 +59,13 @@ function M.get_tokyonight_opts(opts, context)
 	local resolved = config.resolve(opts)
 	local tokyonight_opts = vim.deepcopy(resolved.tokyonight or {})
 	local is_neovide = resolve_context(context).neovide
+	local light_mode = M.is_light_mode(opts)
 
 	if tokyonight_opts.transparent ~= nil then
-		tokyonight_opts.transparent = tokyonight_opts.transparent and not is_neovide
+		tokyonight_opts.transparent = tokyonight_opts.transparent and not is_neovide and not light_mode
 	end
 
-	if is_neovide and tokyonight_opts.styles then
+	if (is_neovide or light_mode) and tokyonight_opts.styles then
 		if tokyonight_opts.styles.sidebars == "transparent" then
 			tokyonight_opts.styles.sidebars = ""
 		end
@@ -81,6 +82,12 @@ end
 ---@return table
 function M.get_tokyonight_palette(opts)
 	return palette.get_tokyonight_palette(opts)
+end
+
+---@param opts? table
+---@return boolean
+function M.is_light_mode(opts)
+	return palette.is_light_mode(opts)
 end
 
 ---@param colors table

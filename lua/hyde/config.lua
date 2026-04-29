@@ -21,6 +21,10 @@ M.defaults = {
 	},
 	palette = {
 		file_path = "~/.config/kitty/theme.conf", -- Kitty theme file for Tokyonight colors.
+		lightness = {
+			enabled = true, -- Detect light palettes and derive darker fallback surfaces from the background.
+			reduction_percent = 12, -- Clamp to 0-100 before darkening the background by this amount.
+		},
 		mapping = {
 			bg = "background", -- Main background.
 			fg = "foreground", -- Main foreground.

@@ -3,10 +3,6 @@ local utils = require("hyde.utils")
 
 local M = {}
 
-local function clamp(value, min, max)
-	return math.max(min, math.min(max, value))
-end
-
 ---@param opts? table
 ---@return table
 function M.get_options(opts)
@@ -45,7 +41,7 @@ function M.get_opacity_keymaps(opts)
 
 	local function adjust(delta)
 		local current = utils.to_number(vim.g[target]) or default_opacity
-		vim.g[target] = clamp(current + delta, minimum, maximum)
+		vim.g[target] = utils.clamp(current + delta, minimum, maximum)
 	end
 
 	if keymap_opts.increase then

@@ -29,6 +29,43 @@ local function hex_to_rgb_numbers(hex)
 	}
 end
 
+---@param rgb number[]|nil
+---@return string|nil
+local function rgb_numbers_to_hex(rgb)
+	if not rgb then
+		return nil
+	end
+
+	return string.format("#%02x%02x%02x", rgb[1], rgb[2], rgb[3])
+end
+
+---@param hex string|nil
+---@return number|nil
+local function relative_luminance(hex)
+	local rgb = hex_to_rgb_numbers(hex)
+	if not rgb then
+		return nil
+	end
+
+	local function linearize(channel)
+		channel = channel / 255
+		if channel <= 0.03928 then
+			return channel / 12.92
+		end
+
+		return ((channel + 0.055) / 1.055) ^ 2.4
+	end
+
+	return 0.2126 * linearize(rgb[1]) + 0.7152 * linearize(rgb[2]) + 0.0722 * linearize(rgb[3])
+end
+
+---@param hex string|nil
+---@return boolean
+local function is_light_background(hex)
+	local luminance = relative_luminance(hex)
+	return luminance ~= nil and luminance >= 0.5 or false
+end
+
 ---@param color string|nil
 ---@param background string|nil
 ---@return number|nil
@@ -45,6 +82,47 @@ local function mean_channel_delta(color, background)
 		+ (color_rgb[2] - background_rgb[2])
 		+ (color_rgb[3] - background_rgb[3])
 	) / 3
+end
+
+---@param background string|nil
+---@param reduction_percent any
+---@return string|nil
+local function reduce_background_lightness(background, reduction_percent)
+	local background_rgb = hex_to_rgb_numbers(background)
+	if not background_rgb then
+		return nil
+	end
+
+	local ratio = utils.clamp((utils.to_number(reduction_percent) or 10) / 100, 0, 1)
+	local reduced = vim.tbl_map(function(channel)
+		return utils.clamp(math.floor(channel * (1 - ratio) + 0.5), 0, 255)
+	end, background_rgb)
+
+	return rgb_numbers_to_hex(reduced)
+end
+
+---@param background string|nil
+---@param light_mode boolean
+---@param ... string|nil
+---@return string|nil
+local function first_color_brighter_than_background(background, light_mode, ...)
+	local first_index = 1
+	local last_index = select("#", ...)
+	local step = 1
+
+	if light_mode then
+		first_index = last_index
+		last_index = 1
+		step = -1
+	end
+
+	for index = first_index, last_index, step do
+		local color = select(index, ...)
+		local delta = mean_channel_delta(color, background)
+		if delta and (light_mode and delta < 0 or not light_mode and delta > 0) then
+			return color
+		end
+	end
 end
 
 local function stat_signature(stat)
@@ -153,54 +231,57 @@ local function build_terminal(palette)
 end
 
 ---@param opts? table
+---@return boolean
+function M.is_light_mode(opts)
+	return is_light_background(build_palette(opts).bg)
+end
+
+---@param opts? table
 ---@return table
 function M.get_tokyonight_palette(opts)
-	local palette = build_palette(opts)
+	local resolved = config.resolve(opts)
+	local palette = build_palette(resolved)
+	local lightness_opts = resolved.palette and resolved.palette.lightness or {}
+	local light_mode = is_light_background(palette.bg)
+	local effective_bg = palette.bg
 	local overrides = {
 		diff = {},
 		git = {},
 		terminal = {},
 	}
 
-	-- Pass 1: choose first color brighter than background by mean RGB delta.
-	local tab_candidates = {
-		palette.black,
-		palette.inactive_tab_bg,
-		palette.inactive_tab_fg,
-		palette.selection_bg,
-	}
-
-	local tab_fallback
-	for _, color in ipairs(tab_candidates) do
-		local delta = mean_channel_delta(color, palette.bg)
-		if delta and delta > 0 then
-			tab_fallback = color
-			break
-		end
+	if light_mode and lightness_opts.enabled ~= false then
+		effective_bg =
+			utils.first(reduce_background_lightness(palette.bg, lightness_opts.reduction_percent), palette.bg)
 	end
 
-	-- Pass 2: if nothing matched, still pick the first available configured color.
+	local tab_fallback = first_color_brighter_than_background(
+		effective_bg,
+		light_mode,
+		palette.black,
+		palette.black_bright,
+		palette.inactive_tab_bg,
+		palette.inactive_tab_fg,
+		palette.selection_bg
+	)
+
 	if not tab_fallback then
-		for _, color in ipairs(tab_candidates) do
-			if color then
-				tab_fallback = color
-				break
-			end
-		end
+		tab_fallback =
+			utils.first(palette.black, palette.inactive_tab_bg, palette.inactive_tab_fg, palette.selection_bg)
 	end
 
 	local tab_active_bg = utils.first(palette.active_tab_bg, tab_fallback)
 	local tab_inactive_fg = utils.first(palette.inactive_tab_fg, tab_fallback)
 
-	utils.set_if(overrides, "bg", palette.bg)
-	utils.set_if(overrides, "bg_dark", palette.bg)
+	utils.set_if(overrides, "bg", effective_bg)
+	utils.set_if(overrides, "bg_dark", effective_bg)
 	utils.set_if(overrides, "bg_dark1", tab_active_bg)
-	utils.set_if(overrides, "bg_float", palette.bg)
+	utils.set_if(overrides, "bg_float", effective_bg)
 	utils.set_if(overrides, "bg_highlight", tab_fallback)
-	utils.set_if(overrides, "bg_popup", palette.bg)
+	utils.set_if(overrides, "bg_popup", effective_bg)
 	utils.set_if(overrides, "bg_search", tab_fallback)
-	utils.set_if(overrides, "bg_sidebar", palette.bg)
-	utils.set_if(overrides, "bg_statusline", palette.bg)
+	utils.set_if(overrides, "bg_sidebar", effective_bg)
+	utils.set_if(overrides, "bg_statusline", effective_bg)
 	utils.set_if(overrides, "bg_visual", tab_fallback)
 
 	utils.set_if(overrides, "black", palette.black)
@@ -228,7 +309,7 @@ function M.get_tokyonight_palette(opts)
 	utils.set_if(overrides, "fg", palette.fg)
 	utils.set_if(overrides, "fg_dark", tab_inactive_fg)
 	utils.set_if(overrides, "fg_float", palette.fg)
-	utils.set_if(overrides, "fg_gutter", palette.black)
+	utils.set_if(overrides, "fg_gutter", palette.black_bright)
 	utils.set_if(overrides, "fg_sidebar", palette.fg)
 
 	utils.set_nested_if(overrides, { "git", "add" }, palette.green)

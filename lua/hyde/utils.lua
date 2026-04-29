@@ -197,6 +197,22 @@ function M.normalize_hex_or_none(value)
 	return "#" .. hex:lower()
 end
 
+---@param value number
+---@param min number
+---@param max number
+---@return number
+function M.clamp(value, min, max)
+	if value < min then
+		return min
+	end
+
+	if value > max then
+		return max
+	end
+
+	return value
+end
+
 ---@param value any
 ---@return string|nil
 function M.format_number(value)
@@ -233,7 +249,8 @@ end
 ---@param ... any
 ---@return any
 function M.first(...)
-	for _, value in ipairs({ ... }) do
+	for index = 1, select("#", ...) do
+		local value = select(index, ...)
 		if value ~= nil then
 			return value
 		end
@@ -270,7 +287,7 @@ end
 ---@param debug? table
 ---@return boolean
 function M.debug_enabled(debug)
-	return debug and debug.enabled == true or false
+	return debug ~= nil and debug.enabled == true
 end
 
 ---@param message string
